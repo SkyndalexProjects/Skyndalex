@@ -18,16 +18,14 @@ export async function run(
 	client: SkyndalexClient,
 	interaction: ChatInputCommandInteraction,
 ) {
-	const economyData = await client.prisma.economy.findMany();
+	const economy = await client.prisma.economy.findMany();
 
-	const economy = economyData.map((e) => ({
-		userId: e.userId,
-		wallet: e.wallet,
-		bank: e.bank ?? 0,
-		updatedAt: e.updatedAt,
-	}));
+	economy.sort((a, b) => {
+		const totalA = a.wallet + a.bank;
+		const totalB = b.wallet + b.bank;
 
-	economy.sort((a, b) => b.wallet + b.bank - (a.wallet + a.bank));
+		return totalA > totalB ? -1 : totalA < totalB ? 1 : 0;
+	});
 
 	const USERS_PER_PAGE = 5;
 	const page = 1;
