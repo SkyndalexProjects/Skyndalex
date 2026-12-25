@@ -1,0 +1,181 @@
+{
+	"ping": { "reply": "🏓 ping: {{ms}} ms" },
+	"errors": {
+		"commandNotFound": "Nie znaleziono komendy.",
+		"commandFailed": "Coś poszło nie tak podczas wykonywania tej komendy.",
+		"componentNotFound": "Ten element interfejsu nie jest już dostępny.",
+		"componentFailed": "Coś poszło nie tak podczas obsługi tego elementu.",
+		"onCooldown": "Musisz poczekać, zanim użyjesz tej komendy ponownie. Spróbuj {{relative}} ({{full}}).",
+		"system": {
+			"title": "Błąd systemowy"
+		}
+	},
+	"economy": {
+		"errors": {
+			"insufficientWalletBalance": "Nie masz wystarczająco pieniędzy w portfelu, aby postawić taki zakład.",
+			"invalidAmount": "Kwota musi być dodatnią liczbą całkowitą.",
+			"checkBalance": "Sprawdź swoje saldo, aby zobaczyć ile masz pieniędzy."
+		},
+		"balance": {
+			"embed": {
+				"balance": "Saldo",
+				"wallet": "Portfel",
+				"bank": "Bank"
+			}
+		},
+		"blackjack": {
+			"embed": {
+				"title": "Blackjack",
+				"playerHand": "Twoja ręka",
+				"dealerHand": "Ręka krupiera",
+				"hand": "Ręka {{index}}",
+				"value": "Wartość: {{value}}",
+				"cardsRemaining": "Pozostało kart: {{remaining}}",
+				"hiddenCard": "Zakryta karta",
+				"playingSummary": "Zakład: {{bet}}. Rozgrywaj kolejne ręce, a krupier dobierze do 17.",
+				"resolvedSummary": "Rozstrzygnięcie: wygrane {{wins}}, remisy {{pushes}}, przegrane {{losses}}.",
+				"allHandsBusted": "Wszystkie ręce gracza przebiły 21. Krupier nie musiał dobierać."
+			},
+			"buttons": {
+				"hit": "Dobierz",
+				"stand": "Pas",
+				"double": "Podwój",
+				"split": "Podziel"
+			},
+			"errors": {
+				"noActiveGame": "Nie masz aktywnej gry w blackjacka.",
+				"sessionExpired": "Ta wiadomość blackjacka nie jest już aktywna.",
+				"noActiveHand": "Brak aktywnej ręki.",
+				"gameAlreadyActive": "Masz już aktywną grę w blackjacka.",
+				"gameEnded": "Ta gra w blackjacka już się zakończyła.",
+				"invalidBet": "Zakład musi być dodatnią liczbą całkowitą.",
+				"emptyDeck": "Talia jest pusta.",
+				"cannotHit": "Nie możesz dobrać kartą dla tej ręki.",
+				"cannotStand": "Nie możesz spasować tej ręki.",
+				"cannotDouble": "Nie możesz podwoić zakładu dla tej ręki.",
+				"doubleAfterSplitNotAllowed": "Podwajanie po podziale nie jest dozwolone.",
+				"cannotSplit": "Nie możesz podzielić tej ręki.",
+				"actionInProgress": "Nie możesz wykonać tej akcji, dopóki nie zakończysz poprzedniej."
+			}
+		},
+		"work": {
+			"success": [
+				"Całą zmianę układałeś kartony w magazynie i zarobiłeś {{amount}}💰.",
+				"Naprawiłeś klientowi stronę internetową i dostałeś {{amount}}💰.",
+				"Przez cały wieczór rozwoziłeś pizze i zgarnąłeś {{amount}}💰.",
+				"Wyprowadziłeś psy sąsiadów i wpadło {{amount}}💰.",
+				"Spokojny dzień za ladą w kawiarni przyniósł {{amount}}💰.",
+				"Skosiłeś trzy trawniki i odebrałeś {{amount}}💰.",
+				"Jeździłeś taksówką całą noc i zarobiłeś {{amount}}💰.",
+				"Udzieliłeś korepetycji z matematyki i dostałeś {{amount}}💰.",
+				"Pomalowałeś płot dla wdzięcznej staruszki i dostałeś {{amount}}💰.",
+				"Naprawiłeś cieknący zlew, a właściciel zapłacił Ci {{amount}}💰.",
+				"Streamowałeś kilka godzin, a widzowie wrzucili {{amount}}💰.",
+				"Przetłumaczyłeś dokument w nocy i zarobiłeś {{amount}}💰.",
+				"Pomogłeś znajomemu w przeprowadzce i w podzięce dostałeś {{amount}}💰.",
+				"Obsługiwałeś kasę bez ani jednej pomyłki i zarobiłeś {{amount}}💰.",
+				"Myłeś samochody całe popołudnie i wpadło {{amount}}💰.",
+				"Upiekłeś chleb o świcie i wyprzedałeś go za {{amount}}💰.",
+				"Znalazłeś błąd, którego nikt nie mógł wyśledzić, a szef dał Ci {{amount}}💰 napiwku.",
+				"Grałeś na gitarze na ulicy, a tłum wrzucił {{amount}}💰.",
+				"Sprzątałeś biurowiec po godzinach i zarobiłeś {{amount}}💰.",
+				"Szef był w świetnym humorze i dodał do wypłaty premię: {{amount}}💰."
+			],
+			"fail": [
+				"Upuściłeś całą tacę z naczyniami i musiałeś zapłacić {{amount}}💰.",
+				"Zasnąłeś w trakcie zmiany i dostałeś karę {{amount}}💰.",
+				"Dostarczyłeś zamówienie pod zły adres i zwróciłeś {{amount}}💰.",
+				"Zepsułeś biurową drukarkę i musiałeś pokryć {{amount}}💰.",
+				"Zapomniałeś zamknąć sklep i złodzieje zabrali {{amount}}💰.",
+				"Wylałeś kawę na laptopa klienta i zapłaciłeś {{amount}}💰 odszkodowania.",
+				"Spóźniałeś się cały tydzień i straciłeś {{amount}}💰 z wypłaty.",
+				"Rozbiłeś furgonetkę o skrzynkę pocztową i kosztowało Cię to {{amount}}💰.",
+				"Usunąłeś złą bazę danych i firma potrąciła {{amount}}💰.",
+				"Pomieszałeś zamówienia i zwróciłeś niezadowolonym klientom {{amount}}💰.",
+				"Ukradziono Ci narzędzia, a ich zastąpienie kosztowało {{amount}}💰.",
+				"Skurczyłeś ulubioną koszulę szefa w praniu i jesteś winien {{amount}}💰.",
+				"Oszukał Cię fałszywy klient i straciłeś {{amount}}💰.",
+				"Uciekł Ci ostatni autobus z pracy i za taksówkę zapłaciłeś {{amount}}💰."
+			],
+			"alreadyWorked": "Już pracowałeś dzisiaj. Spróbuj ponownie za {{time}}."
+		},
+		"slut": {
+			"success": [
+				"Tańczyłeś w klubie całą noc, a napiwki dały razem {{amount}}💰.",
+				"Bezwstydnie flirtowałeś z bogatym nieznajomym, a on postawił Ci drinki za {{amount}}💰.",
+				"Pozowałeś do sesji zdjęciowej w odważnym stroju i dostałeś {{amount}}💰.",
+				"Twój zmysłowy głos zachwycił publiczność na karaoke i wygrałeś {{amount}}💰.",
+				"Przeszedłeś dumnie po wybiegu i zarobiłeś {{amount}}💰.",
+				"Mrugnąłeś do właściwej osoby i dostałeś hojny napiwek: {{amount}}💰.",
+				"Zorganizowałeś pikantną imprezę, a goście wrzucili {{amount}}💰 do słoika.",
+				"Założyłeś wątpliwy kostium w tematycznym barze i zarobiłeś {{amount}}💰.",
+				"Sprzedałeś filuterne selfie fanom i zarobiłeś {{amount}}💰.",
+				"Zatańczyłeś uwodzicielski układ na wieczorze kawalerskim i dostałeś {{amount}}💰.",
+				"Tajemniczy wielbiciel wsunął Ci do kieszeni {{amount}}💰.",
+				"Pracowałeś w strefie VIP z szerokim uśmiechem i zabrałeś do domu {{amount}}💰.",
+				"Dałeś bardzo pewny siebie pokaz pole dance, a publiczność zapłaciła {{amount}}💰.",
+				"Oczarowałeś zamożnego mecenasa na gali i wyszedłeś z {{amount}}💰.",
+				"Zrobiłeś odważną sesję promocyjną dla marki perfum i dostałeś {{amount}}💰.",
+				"Byłeś gwiazdą wieczoru, a wielbiciele obsypali Cię {{amount}}💰.",
+				"Zatrzepotałeś rzęsami do ochroniarza, ominąłeś kolejkę i sprzedałeś swoje miejsce za {{amount}}💰.",
+				"Zatańczyłeś zadziornie w wirusowym wideo i zarobiłeś {{amount}}💰 z reklam.",
+				"Założyłeś obcisłą sukienkę na aukcji charytatywnej i zebrałeś {{amount}}💰 napiwków.",
+				"Twoje płomienne spojrzenie było warte każdej monety: zarobiłeś {{amount}}💰."
+			],
+			"fail": [
+				"Twój wielbiciel okazał się spłukany i straciłeś {{amount}}💰 na drinki.",
+				"Obcas złamał Ci się w trakcie tańca, a naprawa kosztowała {{amount}}💰.",
+				"Rywal ukradł Ci show i napiwki, przepadło {{amount}}💰.",
+				"Potknąłeś się na scenie i zapłaciłeś {{amount}}💰 za uszkodzony sprzęt.",
+				"Fotograf uciekł z {{amount}}💰 Twojej zaliczki.",
+				"Flirtowałeś z tajnym inspektorem i dostałeś mandat {{amount}}💰.",
+				"Przesadziłeś z perfumami i klub policzył Ci {{amount}}💰 za sprzątanie.",
+				"Nikt nie przyszedł na Twój pokaz i straciłeś {{amount}}💰 na wynajem lokalu.",
+				"Twój kostium został zniszczony, a nowy kosztował {{amount}}💰.",
+				"Fałszywy sponsor obiecał sławę i zniknął z {{amount}}💰.",
+				"Wysłałeś flirciarską wiadomość do złej osoby i zapłaciłeś {{amount}}💰, żeby to ucichło.",
+				"Wydałeś {{amount}}💰 na nowy strój, którego nikt nie zauważył.",
+				"Publiczność wygwizdała Cię, wyszedłeś, a taksówka do domu kosztowała {{amount}}💰."
+			]
+		},
+		"crime": {
+			"success": [
+				"Okradłeś rozproszonego turystę i odszedłeś z {{amount}}💰.",
+				"Obrobiłeś sklepik na rogu i uciekłeś skradzionym skuterem z {{amount}}💰.",
+				"Zhakowałeś bankomat i wypłaciłeś {{amount}}💰, zanim ktokolwiek zauważył.",
+				"Sprzedałeś podrabiane markowe okulary i zarobiłeś {{amount}}💰.",
+				"Otworzyłeś sejf w opuszczonej rezydencji i znalazłeś {{amount}}💰.",
+				"Wziąłeś udział w nielegalnym wyścigu ulicznym i wygrałeś {{amount}}💰.",
+				"Przemyciłeś skrzynię kontrabandy przez granicę i dostałeś {{amount}}💰.",
+				"Sprzedałeś most naiwnemu nieznajomemu za {{amount}}💰.",
+				"Ukradłeś zaparkowane auto i opchnąłeś je dziupli za {{amount}}💰.",
+				"Podrobiłeś bilety na koncert i zgarnąłeś {{amount}}💰.",
+				"Przeprowadziłeś idealny skok, bez alarmów, i wyszedłeś z {{amount}}💰.",
+				"Zaszantażowałeś skorumpowanego polityka i dostałeś {{amount}}💰 w kopercie.",
+				"Oszukałeś w pokerze w ciemnej uliczce i wygrałeś {{amount}}💰.",
+				"Wyłudziłeś dane z maila bogatej ofiary i wyczyściłeś {{amount}}💰.",
+				"Sprzedałeś skradzione rowery na targu za {{amount}}💰.",
+				"Byłeś kierowcą w ucieczce, a Twoja dola to {{amount}}💰.",
+				"Podmieniłeś obraz na falsyfikat i sprzedałeś oryginał za {{amount}}💰.",
+				"Zwinąłeś biżuterię na gali, gdy wszyscy patrzyli na fajerwerki, i dostałeś {{amount}}💰.",
+				"Prowadziłeś fałszywą zbiórkę charytatywną i zebrałeś {{amount}}💰.",
+				"Splądrowałeś kontener w porcie i sprzedałeś towar za {{amount}}💰."
+			],
+			"fail": [
+				"Policja złapała Cię na gorącym uczynku i wpłaciłeś {{amount}}💰 kaucji.",
+				"Wspólnik Cię zdradził i uciekł z {{amount}}💰.",
+				"Włączył się alarm i zgubiłeś {{amount}}💰 podczas ucieczki.",
+				"Kamery nagrały Twoją twarz i dostałeś grzywnę {{amount}}💰.",
+				"Sejf był pusty, a na narzędzia wydałeś {{amount}}💰.",
+				"Rywalizujący gang okradł Cię z {{amount}}💰.",
+				"Potknąłeś się podczas ucieczki i straciłeś {{amount}}💰 łupu.",
+				"W aucie do ucieczki skończyło się paliwo i przekupiłeś policjanta za {{amount}}💰.",
+				"Ofiara okazała się tajnym policjantem i dostałeś grzywnę {{amount}}💰.",
+				"Twoje fałszywe bilety zostały wykryte i zwróciłeś {{amount}}💰.",
+				"Pies stróżujący pogryzł Ci spodnie i portfel, przepadło {{amount}}💰.",
+				"Inny przestępca Cię oszukał i straciłeś {{amount}}💰.",
+				"Adwokat policzył {{amount}}💰 za ugodę."
+			]
+		}
+	}
+}

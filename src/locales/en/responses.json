@@ -1,0 +1,60 @@
+{
+	"ping": { "reply": "🏓 ping: {{ms}} ms" },
+	"errors": {
+		"commandNotFound": "Nie znaleziono komendy.",
+		"commandFailed": "Coś poszło nie tak podczas wykonywania tej komendy.",
+		"componentNotFound": "This interaction is no longer available.",
+		"componentFailed": "Something went wrong while handling this interaction.",
+		"onCooldown": "Musisz poczekać, zanim użyjesz tej komendy ponownie. Spróbuj {{relative}} ({{full}})."
+	},
+	"economy": {
+		"errors": {
+			"insufficientWalletBalance": "You do not have enough money in your wallet to place that bet."
+		},
+		"blackjack": {
+			"embed": {
+				"title": "Blackjack",
+				"playerHand": "Your hand",
+				"dealerHand": "Dealer hand",
+				"hand": "Hand {{index}}",
+				"value": "Value: {{value}}",
+				"cardsRemaining": "Cards remaining: {{remaining}}",
+				"hiddenCard": "Hidden card",
+				"playingSummary": "Bet: {{bet}}. Take turns on each hand, then the dealer draws to 17.",
+				"resolvedSummary": "Resolved: {{wins}} won, {{pushes}} pushed, {{losses}} lost.",
+				"allHandsBusted": "All player hands busted. Dealer did not need to draw."
+			},
+			"buttons": {
+				"hit": "Hit",
+				"stand": "Stand",
+				"double": "Double Down",
+				"split": "Split"
+			},
+			"errors": {
+				"noActiveGame": "You do not have an active blackjack game.",
+				"sessionExpired": "This blackjack message is no longer active.",
+				"noActiveHand": "There is no active hand available.",
+				"gameAlreadyActive": "You already have an active blackjack game.",
+				"gameEnded": "This blackjack game has already ended.",
+				"invalidBet": "Bet must be a positive whole number.",
+				"emptyDeck": "The deck is empty.",
+				"cannotHit": "You cannot hit with the current hand.",
+				"cannotStand": "You cannot stand with the current hand.",
+				"cannotDouble": "You cannot double down with the current hand.",
+				"doubleAfterSplitNotAllowed": "Double down after split is not allowed.",
+				"cannotSplit": "You cannot split the current hand."
+			}
+		},
+		"work": {
+			"success": [
+				"Pracowałeś jako {{job}} i zarobiłeś {{amount}}💰.",
+				"Udana zmiana! Wpadło {{amount}}💰."
+			],
+			"fail": [
+				"Szef był niezadowolony i straciłeś {{amount}}💰.",
+				"Nic z tego dnia nie wyszło, tracisz {{amount}}💰."
+			],
+			"alreadyWorked": "Już pracowałeś dzisiaj. Spróbuj ponownie za {{time}}."
+		}
+	}
+}

@@ -11,8 +11,8 @@
     // "disableReferencedProjectLoad": true,             /* Reduce the number of projects loaded automatically by TypeScript. */
 
     /* Language and Environment */
-    "target": "ES6",                                  /* Set the JavaScript language version for emitted JavaScript and include compatible library declarations. */
-    "lib": ["ES6"],                                        /* Specify a set of bundled library declaration files that describe the target runtime environment. */
+    "target": "ES2022",
+    "lib": ["ES2022"],
     // "jsx": "preserve",                                /* Specify what JSX code is generated. */
     // "experimentalDecorators": true,                   /* Enable experimental support for legacy experimental decorators. */
     // "emitDecoratorMetadata": true,                    /* Emit design-type metadata for decorated declarations in source files. */
@@ -28,15 +28,14 @@
     "module": "nodenext",                                /* Specify what module code is generated. */
     // "rootDir": "./",                                  /* Specify the root folder within your source files. */
     "moduleResolution": "nodenext",                     /* Specify how TypeScript looks up a file from a given module specifier. */
-    "baseUrl": "src",                                  /* Specify the base directory to resolve non-relative module names. */
     "paths": {
-      "#*": ["*/index.js"],
-      "#builders": ["classes/builders/index.js"],
-      "#components": ["classes/builders/components/index.js"],
-      "#utils": ["utils/index.js"],
-      "#types": ["types/index.js"],
-      "#modules": ["classes/modules/index.js"],
-      "#classes": ["classes/index.js"]
+      "#*": ["./*/index.js"],
+      "#builders": ["./builders/index.js"],
+      "#components": ["./components/index.js"],
+      "#utils": ["./utils/index.js"],
+      "#types": ["./types/index.js"],
+      "#modules": ["./modules/index.js"],
+      "#classes": ["./classes/index.js"]
     },
     // "rootDirs": [],                                   /* Allow multiple folders to be treated as one when resolving modules. */
     // "typeRoots": [],                                  /* Specify multiple folders that act like './node_modules/@types'. */
@@ -64,6 +63,7 @@
     // "inlineSourceMap": true,                          /* Include sourcemap files inside the emitted JavaScript. */
     // "outFile": "./",                                  /* Specify a file that bundles all outputs into one JavaScript file. If 'declaration' is true, also designates a file that bundles all .d.ts output. */
     "outDir": "dist",                                    /* Specify an output folder for all emitted files. */
+    "rootDir": "./src",
     // "removeComments": true,                           /* Disable emitting comments. */
     // "noEmit": true,                                   /* Disable emitting files from a compilation. */
     // "importHelpers": true,                            /* Allow importing helper functions from tslib once per project, instead of including them per-file. */
@@ -113,6 +113,6 @@
     // "skipDefaultLibCheck": true,                      /* Skip type checking .d.ts files that are included with TypeScript. */
     "skipLibCheck": true                                 /* Skip type checking all .d.ts files. */
   },
-"include": ["src/**/*.ts"],
-"exclude": ["dist", "node_modules"]
+  "include": ["src/**/*.ts"],
+  "exclude": ["dist", "node_modules"]
 }

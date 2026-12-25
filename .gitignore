@@ -137,3 +137,5 @@ src/configdeprecated.json
 .env
 /db
 .project.inlang
+.claude
+.github
