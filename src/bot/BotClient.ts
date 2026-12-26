@@ -26,7 +26,7 @@ export class BotClient extends Client {
 	readonly dashboard = new DashboardServer(this);
 	readonly events = new EventHandler();
 
-	errors = new ErrorHandler(this, this.i18n, {
+	errors = new ErrorHandler(this, {
 		verbose: process.env.NODE_ENV !== "production",
 		devChannelId: process.env.ERROR_CHANNEL_ID,
 	});
@@ -44,7 +44,7 @@ export class BotClient extends Client {
 		const { total, files } = this.countLines(process.cwd());
 		console.log(`📊 Project statistics: Files: ${files}, Lines: ${total.toLocaleString("en-US")}`);
 
-		this.errors = new ErrorHandler(this, this.i18n, {
+		this.errors = new ErrorHandler(this, {
 			verbose: process.env.NODE_ENV !== "production",
 			devChannelId: process.env.ERROR_CHANNEL_ID,
 		});
@@ -52,7 +52,7 @@ export class BotClient extends Client {
 	}
 
 
-	// TODO: im planning to use this function for some statistics in the future, but for now it is kind of useless
+	// TODO: I'm planning to use this function for some statistics in the future, but for now it is kind of useless
 	private countLines(dir: string) {
 		let total = 0;
 		let files = 0;

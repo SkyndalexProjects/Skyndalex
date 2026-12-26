@@ -303,7 +303,6 @@ class AuthFactory {
 					clientSecret: config.discord.clientSecret,
 					disableDefaultScope: true,
 					scope: ["identify", "guilds", "guilds.members.read"],
-					// @ts-expect-error
 					getUserInfo: (token) => this.discordUserInfo.getUserInfo(token),
 				},
 				huggingface: {

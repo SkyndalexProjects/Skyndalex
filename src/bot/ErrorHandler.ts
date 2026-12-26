@@ -30,7 +30,6 @@ const USER_COLOR = 0xffb347;
 export class ErrorHandler {
 	constructor(
 		private readonly client: BotClient,
-		private readonly i18n: I18n,
 		private readonly options: ErrorHandlerOptions = {},
 	) {}
 
@@ -214,7 +213,7 @@ export class ErrorHandler {
 	}
 
 	private t(key: string, locale: string, params?: ErrorParams): string {
-		return (this.i18n.getT(locale) as (k: string, p?: ErrorParams) => string)(key, params);
+		return (this.client.i18n.getT(locale) as (k: string, p?: ErrorParams) => string)(key, params);
 	}
 
 	formatStack(stack = "", max = 1200): string {

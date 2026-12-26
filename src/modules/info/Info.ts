@@ -11,7 +11,6 @@ export default class Info extends BaseCommand {
             data: new SlashCommandBuilder()
                 .setName("info")
                 .setDescription("Check bot latency."),
-            cooldown: "5s",
         });
     }
 

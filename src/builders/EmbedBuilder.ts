@@ -1,12 +1,12 @@
 import {
 	type ColorResolvable,
-	EmbedBuilder as embedBuilder,
+	EmbedBuilder as EmbedBuilderBase,
 	type RestOrArray,
 } from "discord.js";
 import type { LocaleFieldOptions } from "../types/discord.js";
 import type { BotClient } from "#bot";
 
-export class EmbedBuilder extends embedBuilder {
+export class EmbedBuilder extends EmbedBuilderBase {
 	locale: string;
 	private translate(key: string, options?: Record<string, unknown>): string {
 		return this.client.i18n.getT(this.locale)(

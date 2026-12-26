@@ -150,11 +150,10 @@ export class ModuleHandler {
 		try {
 			await execute();
 		} catch (error) {
-			// Nieudana komenda nie powinna zjadać cooldownu
 			if (cooldownMs > 0) {
 				await this.cooldowns.release(userId, key, guildId).catch(() => {});
 			}
-			throw error; // reszta to robota ErrorHandlera
+			throw error;
 		}
 	}
 }

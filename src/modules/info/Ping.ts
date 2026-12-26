@@ -11,7 +11,6 @@ export default class Ping extends BaseCommand {
 			data: new SlashCommandBuilder()
 				.setName("ping")
 				.setDescription("Check bot latency."),
-			cooldown: "24h",
 		});
 	}
 
