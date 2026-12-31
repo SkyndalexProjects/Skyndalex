@@ -1,8 +1,6 @@
 import { Prisma, type PrismaClient } from "@prisma/client";
-
+import { prisma } from "#db";
 export class CooldownManager {
-	constructor(private readonly prisma: PrismaClient) {}
-
 	async claim(
 		userId: string,
 		guildId: string,
@@ -12,18 +10,18 @@ export class CooldownManager {
 		const now = new Date();
 		const expiresAt = new Date(now.getTime() + ms);
 
-		if (!guildId){
-			guildId = userId
+		if (!guildId) {
+			guildId = userId;
 		}
 
-		const updated = await this.prisma.cooldown.updateMany({
+		const updated = await prisma.cooldown.updateMany({
 			where: { userId, action, guildId, expiresAt: { lte: now } },
 			data: { expiresAt },
 		});
 		if (updated.count > 0) return null;
 
 		try {
-			await this.prisma.cooldown.create({
+			await prisma.cooldown.create({
 				data: { userId, guildId, action, expiresAt },
 			});
 			return null;
@@ -32,7 +30,7 @@ export class CooldownManager {
 				e instanceof Prisma.PrismaClientKnownRequestError &&
 				e.code === "P2002"
 			) {
-				const row = await this.prisma.cooldown.findUnique({
+				const row = await prisma.cooldown.findUnique({
 					where: { guildId_userId_action: { guildId, userId, action } },
 				});
 				return row?.expiresAt ?? new Date(now.getTime() + 1_000);
@@ -46,7 +44,7 @@ export class CooldownManager {
 		action: string,
 		guildId: string,
 	): Promise<void> {
-		await this.prisma.cooldown.deleteMany({
+		await prisma.cooldown.deleteMany({
 			where: { userId, guildId, action },
 		});
 	}

@@ -35,7 +35,9 @@ export class DashboardServer {
 	constructor(client: BotClient) {
 		this.client = client;
 		this.isProduction = process.env.NODE_ENV === "production";
-		this.allowedOrigins = DashboardServer.buildAllowedOrigins(this.isProduction);
+		this.allowedOrigins = DashboardServer.buildAllowedOrigins(
+			this.isProduction,
+		);
 		this.publicOrigin = process.env.BACKEND_URL || "http://localhost:3000";
 		this.apiPort = Number(process.env.BACKEND_PORT || "3001");
 		this.app = Fastify({
@@ -53,7 +55,10 @@ export class DashboardServer {
 		});
 	}
 
-	readonly authenticate = async (request: FastifyRequest, reply: FastifyReply) => {
+	readonly authenticate = async (
+		request: FastifyRequest,
+		reply: FastifyReply,
+	) => {
 		const session = await auth.api.getSession({
 			headers: fromNodeHeaders(request.headers),
 		});
@@ -200,7 +205,9 @@ export class DashboardServer {
 			process.env.FRONTEND_URL,
 			process.env.FRONTEND_DEV,
 			...(process.env.DASHBOARD_ORIGINS?.split(",") ?? []),
-			...(isProduction ? [] : ["http://localhost:3000", "http://localhost:5173"]),
+			...(isProduction
+				? []
+				: ["http://localhost:3000", "http://localhost:5173"]),
 		];
 
 		const origins = new Set<string>();

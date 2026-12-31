@@ -11,7 +11,6 @@ export class EventHandler {
 			const event = new (
 				await import(`../events/${file}`)
 			).default() as BaseEvent;
-			console.log("event", event);
 			client.on(event.name, (...events) => event.execute(client, ...events));
 		}
 	}

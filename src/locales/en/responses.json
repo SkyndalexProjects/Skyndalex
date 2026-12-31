@@ -5,7 +5,20 @@
 		"commandFailed": "Coś poszło nie tak podczas wykonywania tej komendy.",
 		"componentNotFound": "This interaction is no longer available.",
 		"componentFailed": "Something went wrong while handling this interaction.",
-		"onCooldown": "Musisz poczekać, zanim użyjesz tej komendy ponownie. Spróbuj {{relative}} ({{full}})."
+		"onCooldown": "Musisz poczekać, zanim użyjesz tej komendy ponownie. Spróbuj {{relative}} ({{full}}).",
+		"system": {
+			"title": "System error"
+		}
+	},
+	"info": {
+		"cache_stats_title": "### 📊 :: **Stats**",
+		"cache_stats": "🏛️ | Guilds: **{{guilds}}**\n👥 | Users: **{{users}}**\n📢 | Channels: **{{channels}}**\n😊 | Emojis: **{{emojis}}**",
+		"system_stats_title": "### ⚙️ :: **System Resources**",
+		"system_stats": "- Process Memory:\n  Heap: `{{heapUsed}}`/`{{heapTotal}}` MB\n  {{heapBar}}\n  RSS: `{{rss}}` MB | External: `{{external}}` MB\n\n- Machine Memory:\n  Used: `{{usedMem}}`/`{{totalMem}}` GB\n  {{memBar}}\n  Available: `{{freeMem}}` GB\n\n- Bot Uptime: {{botUptime}}\n- Server Uptime: {{serverUptime}}",
+		"packages_version_title": "### 📦 :: Versions",
+		"packages_version": "🔷 | Discord.js: | `v{{discordjs}}`\n💚 | Node.js: | `v{{nodejs}}`\n🖱️ | OS: | `{{osName}} {{osVersion}}`",
+		"code_stats_title": "### Code statistics",
+		"code_stats": "**Lines of code:** {{lines}}\n**Files:** {{files}}"
 	},
 	"economy": {
 		"errors": {

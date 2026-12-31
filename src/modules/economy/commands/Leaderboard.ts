@@ -10,44 +10,65 @@ import {
 	ThumbnailBuilder,
 	ActionRowBuilder,
 	ButtonBuilder,
-	ButtonStyle, InteractionContextType,
+	ButtonStyle,
+	InteractionContextType,
 } from "discord.js";
 import type { TFunction } from "i18next";
 import { BaseCommand } from "#core";
 import { BotClient } from "#bot";
-
+import { prisma } from "#db";
 export default class Leaderboard extends BaseCommand {
 	constructor() {
 		super({
 			data: new SlashCommandBuilder()
 				.setName("leaderboard")
 				.setDescription("View the leaderboard")
-				.setContexts(InteractionContextType.Guild)
+				.setContexts(InteractionContextType.Guild),
 		});
 	}
 
 	async execute(
-		interaction: ChatInputCommandInteraction<'cached'>,
-		t: TFunction,
+		interaction: ChatInputCommandInteraction<"cached">,
 		client: BotClient,
 	): Promise<void> {
-		const guildId = interaction.guild.id
-		const economyData = await client.prisma.economy.findMany({
+		const guildId = interaction.guild.id;
+		const economyData = await prisma.economy.findMany({
 			where: { guildId }, // now typed as string
 		});
 
-		const economy = economyData.map((e) => ({
-			userId: e.userId,
-			wallet: e.wallet,
-			bank: e.bank ?? 0,
-			updatedAt: e.updatedAt,
-		}));
+		const economy = economyData.map(
+			(e: {
+				id: string;
+				guildId: string;
+				userId: string;
+				wallet: bigint;
+				bank: bigint;
+				xp: bigint;
+				level: number;
+				dailyStreak: number;
+				lastDailyAt: Date | null;
+				lastActiveAt: Date | null;
+				dailyClaimedAt: Date | null;
+				createdAt: Date;
+				updatedAt: Date;
+			}) => ({
+				userId: e.userId,
+				wallet: e.wallet,
+				bank: e.bank ?? 0,
+				updatedAt: e.updatedAt,
+			}),
+		);
 
-		economy.sort((a, b) => {
-			const totalA = a.wallet + a.bank;
-			const totalB = b.wallet + b.bank;
-			return totalA < totalB ? 1 : totalA > totalB ? -1 : 0; // descending
-		});
+		economy.sort(
+			(
+				a: { wallet: bigint; bank: bigint },
+				b: { wallet: bigint; bank: bigint },
+			) => {
+				const totalA = a.wallet + a.bank;
+				const totalB = b.wallet + b.bank;
+				return totalA < totalB ? 1 : totalA > totalB ? -1 : 0; // descending
+			},
+		);
 
 		const USERS_PER_PAGE = 5;
 		const page = 1;
@@ -94,7 +115,15 @@ export default class Leaderboard extends BaseCommand {
 			new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Large),
 		);
 
-		const userRank = economy.findIndex((e) => e.userId === interaction.user.id);
+		interface UserRank {
+			userId: string;
+			wallet: number;
+			bank: number;
+			updatedAt: Date;
+		}
+		const userRank = economy.findIndex(
+			(e: { userId: string }) => e.userId === interaction.user.id,
+		);
 		const userPlace = userRank !== -1 ? `#${userRank + 1}` : "Unranked";
 		const userPage =
 			userRank !== -1 ? Math.ceil((userRank + 1) / USERS_PER_PAGE) : null;

@@ -24,7 +24,6 @@ export default class SlotMachine extends BaseCommand {
 
 	async execute(
 		interaction: ChatInputCommandInteraction,
-		t: TFunction,
 		client: BotClient,
 	): Promise<void> {
 		const bet = interaction.options.getNumber("bet", true);

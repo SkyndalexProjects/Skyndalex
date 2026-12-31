@@ -1,6 +1,6 @@
 import { Prisma, PrismaClient } from "@prisma/client";
 import { UserError } from "../../errors/index.js";
-
+import { prisma } from "#db";
 export interface Balance {
 	wallet: bigint;
 	bank: bigint;
@@ -24,8 +24,6 @@ export interface TransactionMeta {
 }
 
 export class EconomyService {
-	constructor(private readonly prisma: PrismaClient) {}
-
 	private toAmount(value: number | bigint): bigint {
 		if (typeof value === "bigint") {
 			if (value < 0n) throw new UserError("economy.errors.invalidAmount");
@@ -38,7 +36,7 @@ export class EconomyService {
 	}
 
 	async getBalance(userId: string, guildId: string): Promise<Balance> {
-		const eco = await this.prisma.economy.findUnique({
+		const eco = await prisma.economy.findUnique({
 			where: { guildId_userId: { guildId, userId } },
 			select: { wallet: true, bank: true },
 		});
@@ -55,7 +53,7 @@ export class EconomyService {
 		const amount = this.toAmount(value);
 		if (amount === 0n) return this.getBalance(userId, guildId);
 
-		return this.prisma.$transaction(async (tx) => {
+		return prisma.$transaction(async (tx) => {
 			const row = await tx.economy.upsert({
 				where: { guildId_userId: { guildId, userId } },
 				create: { guildId, userId, wallet: amount },
@@ -85,7 +83,7 @@ export class EconomyService {
 		const amount = this.toAmount(value);
 		if (amount === 0n) return this.getBalance(userId, guildId);
 
-		return this.prisma.$transaction(async (tx) => {
+		return prisma.$transaction(async (tx) => {
 			try {
 				const row = await tx.economy.update({
 					where: {
@@ -111,13 +109,10 @@ export class EconomyService {
 					error instanceof Prisma.PrismaClientKnownRequestError &&
 					error.code === "P2025"
 				) {
-					throw new UserError(
-						"economy.errors.insufficientWalletBalance",
-						{
-							params: { needed: amount.toString() },
-							hint: "economy.hints.checkBalance",
-						},
-					);
+					throw new UserError("economy.errors.insufficientWalletBalance", {
+						params: { needed: amount.toString() },
+						hint: "economy.hints.checkBalance",
+					});
 				}
 				throw error;
 			}

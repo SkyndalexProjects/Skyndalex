@@ -2,7 +2,6 @@ import {
 	SlashCommandBuilder,
 	type ChatInputCommandInteraction,
 } from "discord.js";
-import type { TFunction } from "i18next";
 import { BaseCommand } from "#core";
 import { BotClient } from "#bot";
 import { EmbedBuilder } from "#builders";
@@ -18,7 +17,6 @@ export default class Balance extends BaseCommand {
 
 	async execute(
 		interaction: ChatInputCommandInteraction<"cached">,
-		t: TFunction,
 		client: BotClient,
 	): Promise<void> {
 		const balance = await client.economy.getBalance(

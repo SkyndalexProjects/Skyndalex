@@ -10,21 +10,19 @@ import { CooldownManager } from "#core";
 import { DashboardServer } from "../dashboard/api/index.js";
 import { ErrorHandler } from "./ErrorHandler.js";
 import fs from "fs";
-import path from "path"
+import path from "path";
 const ignored = new Set(["node_modules", "dist", "build", ".git", "coverage"]);
 const extensions = new Set([".ts", ".tsx"]);
 
 export class BotClient extends Client {
 	readonly i18n = new I18n();
-	readonly prisma = new PrismaClient({
-		adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL! }),
-	});
-	readonly economy = new EconomyService(this.prisma);
+	readonly economy = new EconomyService();
 	readonly blackjack = new BlackjackManager(this);
-	readonly cooldowns = new CooldownManager(this.prisma);
+	readonly cooldowns = new CooldownManager();
 	readonly modules = new ModuleHandler(this.i18n, this.cooldowns);
 	readonly dashboard = new DashboardServer(this);
 	readonly events = new EventHandler();
+	codeStats = { total: 0, files: 0 };
 
 	errors = new ErrorHandler(this, {
 		verbose: process.env.NODE_ENV !== "production",
@@ -42,7 +40,8 @@ export class BotClient extends Client {
 		await this.events.loadEvents(this, "../events");
 
 		const { total, files } = this.countLines(process.cwd());
-		console.log(`📊 Project statistics: Files: ${files}, Lines: ${total.toLocaleString("en-US")}`);
+		console.log(`📊 \x1b[1mProject\x1b[0m │ ${files} files · ${total.toLocaleString("en-US")} lines`);
+		this.codeStats = { total, files };
 
 		this.errors = new ErrorHandler(this, {
 			verbose: process.env.NODE_ENV !== "production",
@@ -51,35 +50,15 @@ export class BotClient extends Client {
 		await this.login(token);
 	}
 
-
-	// TODO: I'm planning to use this function for some statistics in the future, but for now it is kind of useless
 	private countLines(dir: string) {
-		let total = 0;
-		let files = 0;
+		const files = fs.readdirSync(dir, { recursive: true, withFileTypes: true })
+			.filter(e => !e.isDirectory() && extensions.has(path.extname(e.name)))
+			.map(e => path.join(e.parentPath, e.name))
+			.filter(p => !path.relative(dir, p).split(path.sep).slice(0, -1).some(d => ignored.has(d)));
 
-		const walk = (directory: string): void => {
-			for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
-				const filePath = path.join(directory, entry.name);
+		const total = files.reduce((sum, p) =>
+			sum + fs.readFileSync(p, "utf8").replace(/(\r?\n|\r)$/, "").split(/\r?\n|\r/).length, 0);
 
-				if (entry.isDirectory()) {
-					if (!ignored.has(entry.name)) walk(filePath);
-					continue;
-				}
-
-				if (!extensions.has(path.extname(entry.name))) continue;
-
-				const content = fs.readFileSync(filePath, "utf8");
-
-				total +=
-					content.split(/\r\n|\r|\n/).length -
-					(content.endsWith("\n") || content.endsWith("\r") ? 1 : 0);
-
-				files++;
-			}
-		};
-
-		walk(dir);
-
-		return { total, files };
+		return { total, files: files.length };
 	}
 }

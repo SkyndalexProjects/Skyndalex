@@ -1,15 +1,14 @@
-// vibecoded warning
 import { spawn } from "node:child_process";
+import { once } from "node:events";
 import { lstat, mkdtemp, readdir, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, dirname, extname, join, resolve } from "node:path";
 import { performance } from "node:perf_hooks";
+import { UserError } from "#errors";
 import {
 	ApplicationIntegrationType,
-	AttachmentBuilder,
 	InteractionContextType,
 	MediaGalleryBuilder,
-	MediaGalleryItemBuilder,
 	MessageFlags,
 	SlashCommandBuilder,
 	TextDisplayBuilder,
@@ -19,65 +18,31 @@ import {
 } from "discord.js";
 import type { TFunction } from "i18next";
 import { BaseCommand } from "#core";
-
-interface downloadTimings {
-	downloadAndProcessingSeconds: number;
-}
-
-interface mediaFile {
-	path: string;
-	bytes: number;
-}
-
-type mode = "video" | "audio";
-type mediaKind = mode | "photos";
-
-interface downloadedMedia {
-	kind: mediaKind;
-	files: mediaFile[];
+type Mode = "video" | "audio";
+interface Media {
+	kind: Mode | "photos";
+	paths: string[];
 	title: string;
-	/** Total size of all files. */
 	bytes: number;
-	/** Photos that were skipped because of the count or size limit. */
-	omitted: number;
-	timings: downloadTimings;
+	omitted?: number;
 }
-
-/**
- * Error whose message is safe to show to the user.
- * `key` is the i18n key, `message` is the fallback text.
- */
-class UserError extends Error {
-	constructor(
-		readonly key: string,
-		message: string,
-	) {
-		super(message);
+class ExitError extends Error {
+	constructor(readonly stderr: string) {
+		super("Process failed");
 	}
 }
-
 export default class Download extends BaseCommand {
 	private static readonly MiB = 1024 * 1024;
-
-	private static readonly config = {
-		executable: process.env.YTDLP_PATH || "yt-dlp",
-		// gallery-dl is used for TikTok photo posts (slideshows), which yt-dlp cannot download.
-		galleryDl: process.env.GALLERYDL_PATH || "gallery-dl",
-		// Optional Netscape cookies file; helps when TikTok blocks anonymous requests.
-		galleryDlCookies: process.env.GALLERYDL_COOKIES,
-		ffmpeg: process.env.FFMPEG_PATH,
-		maxBytes: 25 * Download.MiB, // Application limit; Discord's limit is respected as well.
-		maxSeconds: 600,
-		timeoutMs: 120_000,
-		maxConcurrent: 2, // Per bot process.
-		concurrentFragments: 8,
-		maxUrlLength: 1500,
-		maxStdoutBytes: 65_536,
-		maxStderrBytes: 16_384,
-		maxImages: 10, // Media gallery and attachment limit per message.
-	} as const;
-
-	private static readonly availableDomains = [
+	private static readonly MAX_BYTES = 25 * Download.MiB;
+	private static readonly MAX_SECONDS = 600;
+	private static readonly TIMEOUT_MS = 120_000;
+	private static readonly MAX_CONCURRENT = 2; // Per bot process.
+	private static readonly MAX_URL_LENGTH = 1500;
+	private static readonly MAX_IMAGES = 10; // Discord's gallery and attachment limit.
+	private static readonly YTDLP = process.env.YTDLP_PATH || "yt-dlp";
+	private static readonly GALLERY_DL =
+		process.env.GALLERYDL_PATH || "gallery-dl";
+	private static readonly DOMAINS = [
 		"youtube.com",
 		"youtu.be",
 		"tiktok.com",
@@ -92,8 +57,7 @@ export default class Download extends BaseCommand {
 		"facebook.com",
 		"fb.watch",
 	];
-
-	private static readonly imageExtensions = new Set([
+	private static readonly IMAGE_EXTENSIONS = new Set([
 		".jpg",
 		".jpeg",
 		".png",
@@ -102,23 +66,17 @@ export default class Download extends BaseCommand {
 		".heic",
 		".avif",
 	]);
-
-	/** yt-dlp failures after which a TikTok link may still turn out to be a photo post. */
-	private static readonly photoFallbackKeys = new Set([
-		"commands.download.noFormat",
-		"commands.download.unavailable",
-		"commands.download.notSingle",
-		"commands.download.incompatible",
-	]);
-
+	private static readonly PHOTO_FALLBACK_KEYS = new Set(
+		["noFormat", "unavailable", "notSingle", "incompatible"].map(
+			(name) => `commands.download.${name}`,
+		),
+	);
 	private readonly activeUsers = new Set<string>();
-
 	constructor() {
 		super({
 			data: new SlashCommandBuilder()
 				.setName("download")
 				.setDescription("Download video, audio or photos from a link.")
-				// User-installed command: no server bot role or permissions needed.
 				.setIntegrationTypes([ApplicationIntegrationType.UserInstall])
 				.setContexts([
 					InteractionContextType.Guild,
@@ -130,7 +88,7 @@ export default class Download extends BaseCommand {
 						.setName("url")
 						.setDescription("HTTPS link to a single media item.")
 						.setRequired(true)
-						.setMaxLength(Download.config.maxUrlLength),
+						.setMaxLength(Download.MAX_URL_LENGTH),
 				)
 				.addStringOption((option) =>
 					option
@@ -156,62 +114,65 @@ export default class Download extends BaseCommand {
 			cooldown: "10s",
 		});
 	}
-
-	// ───────────────────────────── Command flow ─────────────────────────────
-
-	async execute(
-		interaction: ChatInputCommandInteraction,
-		t: TFunction,
-	): Promise<void> {
+	async execute(interaction: ChatInputCommandInteraction): Promise<void> {
 		const userId = interaction.user.id;
-
 		if (
 			this.activeUsers.has(userId) ||
-			this.activeUsers.size >= Download.config.maxConcurrent
+			this.activeUsers.size >= Download.MAX_CONCURRENT
 		) {
 			await interaction.reply({
-				content: t("commands.download.busy", {
-					defaultValue:
-						"A download is already in progress. Please try again shortly.",
-				}),
+				content: "A download is already in progress. Please try again shortly.",
 				allowedMentions: { parse: [] },
 			});
 			return;
 		}
-
 		this.activeUsers.add(userId);
 		let directory: string | undefined;
-
 		try {
-			// Acknowledge immediately, before any I/O.
 			await interaction.deferReply();
-
 			const url = this.parseUrl(interaction.options.getString("url", true));
-			const mode: mode =
+			const mode: Mode =
 				interaction.options.getString("type") === "audio" ? "audio" : "video";
 			const height = interaction.options.getInteger("quality") ?? 720;
-			const limit = this.resolveLimit(interaction.attachmentSizeLimit);
-
+			const discordLimit = interaction.attachmentSizeLimit;
+			if (!Number.isFinite(discordLimit) || discordLimit <= 0) {
+				throw new UserError(
+					"Discord did not provide an attachment-size limit. Please try again.",
+				);
+			}
+			const limit = Math.floor(
+				Math.min(Download.MAX_BYTES, discordLimit) * 0.95,
+			);
 			directory = await mkdtemp(join(tmpdir(), "discord-download-"));
-
+			const startedAt = performance.now();
 			const media = await this.download(url, mode, height, limit, directory);
-			const uploadStartedAt = performance.now();
-
-			await interaction.editReply(this.buildReply(media, url));
-
-			const uploadSeconds = (performance.now() - uploadStartedAt) / 1000;
+			const seconds = (performance.now() - startedAt) / 1000;
+			const uploadStart = performance.now();
+			await interaction.editReply(this.buildReply(media, url, seconds));
+			const uploadSeconds = (performance.now() - uploadStart) / 1000;
 			console.info("[download] timings", {
 				kind: media.kind,
-				files: media.files.length,
-				downloadAndProcessingSeconds:
-					media.timings.downloadAndProcessingSeconds,
+				files: media.paths.length,
+				downloadAndProcessingSeconds: seconds,
 				uploadSeconds,
-				totalSeconds:
-					media.timings.downloadAndProcessingSeconds + uploadSeconds,
+				totalSeconds: seconds + uploadSeconds,
 			});
 		} catch (error) {
 			console.error("[download]", error);
-			await this.replyWithError(interaction, error, t);
+			const content =
+				error instanceof UserError
+					? error.message
+					: "The file could not be prepared or uploaded. Please try again shortly.";
+			const allowedMentions = { parse: [] };
+			await (interaction.deferred || interaction.replied
+				? interaction.editReply({
+						content,
+						components: [],
+						attachments: [],
+						allowedMentions,
+					})
+				: interaction.reply({ content, allowedMentions })
+			).catch((replyError) => console.error("[download] reply:", replyError));
 		} finally {
 			if (directory) {
 				await rm(directory, {
@@ -224,116 +185,47 @@ export default class Download extends BaseCommand {
 			this.activeUsers.delete(userId);
 		}
 	}
-
-	private async replyWithError(
-		interaction: ChatInputCommandInteraction,
-		error: unknown,
-		t: TFunction,
-	): Promise<void> {
-		const content =
-			error instanceof UserError
-				? t(error.key, { defaultValue: error.message })
-				: t("commands.download.failed", {
-						defaultValue:
-							"The file could not be prepared or uploaded. Please try again shortly.",
-					});
-
-		try {
-			if (interaction.deferred || interaction.replied) {
-				await interaction.editReply({
-					content,
-					components: [],
-					attachments: [],
-					allowedMentions: { parse: [] },
-				});
-			} else {
-				await interaction.reply({
-					content,
-					allowedMentions: { parse: [] },
-				});
-			}
-		} catch (replyError) {
-			console.error("[download] reply:", replyError);
-		}
-	}
-
-	// ───────────────────────────── Validation ───────────────────────────────
-
 	private parseUrl(input: string): string {
-		let url: URL;
-		try {
-			url = new URL(input.trim());
-		} catch {
+		const href = input.trim();
+		if (!URL.canParse(href)) {
 			throw new UserError(
-				"commands.download.invalidUrl",
 				"Please provide a valid HTTPS link to the media.",
 			);
 		}
-
-		const isSupportedHost = Download.availableDomains.some(
+		const url = new URL(href);
+		const supported = Download.DOMAINS.some(
 			(domain) =>
 				url.hostname === domain || url.hostname.endsWith(`.${domain}`),
 		);
-		const isSafe =
-			url.protocol === "https:" &&
-			!url.username &&
-			!url.password &&
-			!url.port &&
-			url.href.length <= Download.config.maxUrlLength;
-
-		if (!isSafe || !isSupportedHost) {
+		if (
+			!supported ||
+			url.protocol !== "https:" ||
+			url.username ||
+			url.password ||
+			url.port ||
+			url.href.length > Download.MAX_URL_LENGTH
+		) {
 			throw new UserError(
-				"commands.download.unsupportedUrl",
 				"Please provide an HTTPS link from a supported media service.",
 			);
 		}
-
 		url.hash = "";
 		return url.href;
 	}
-
-	private resolveLimit(discordLimit: number): number {
-		if (!Number.isFinite(discordLimit) || discordLimit <= 0) {
-			throw new UserError(
-				"commands.download.noLimit",
-				"Discord did not provide an attachment-size limit. Please try again.",
-			);
-		}
-		// Keep a 5% safety margin for container overhead.
-		return Math.floor(Math.min(Download.config.maxBytes, discordLimit) * 0.95);
-	}
-
-	private isTikTok(url: string): boolean {
-		const { hostname } = new URL(url);
-		return hostname === "tiktok.com" || hostname.endsWith(".tiktok.com");
-	}
-
-	// ───────────────────────────── Download orchestration ───────────────────
-
-	/**
-	 * Video/audio go through yt-dlp. TikTok photo posts (slideshows) are fetched
-	 * with gallery-dl instead of failing: directly for `/photo/` links, and as a
-	 * fallback when yt-dlp cannot produce a usable file for any other TikTok link
-	 * (short links, `/video/` links that redirect to a photo post, ...).
-	 */
 	private async download(
 		url: string,
-		mode: mode,
+		mode: Mode,
 		height: number,
 		limit: number,
 		directory: string,
-	): Promise<downloadedMedia> {
-		const startedAt = performance.now();
-		const tiktok = this.isTikTok(url);
-		let photosTried = false;
-
-		if (tiktok && /\/photo\//i.test(new URL(url).pathname)) {
-			// yt-dlp cannot handle `/photo/` links at all, so report gallery-dl's failure
-			// instead of falling through to a misleading yt-dlp error. Only the audio
-			// mode may still fall back to yt-dlp (the post's music track).
-			photosTried = true;
+	): Promise<Media> {
+		const { hostname, pathname } = new URL(url);
+		const tiktok =
+			hostname === "tiktok.com" || hostname.endsWith(".tiktok.com");
+		const photoLink = tiktok && /\/photo\//i.test(pathname);
+		if (photoLink) {
 			try {
-				return await this.downloadPhotos(url, limit, directory, startedAt);
+				return await this.downloadPhotos(url, limit, directory);
 			} catch (error) {
 				if (error instanceof UserError) throw error;
 				console.error("[download] photos:", error);
@@ -341,128 +233,98 @@ export default class Download extends BaseCommand {
 				await this.clearDirectory(directory);
 			}
 		}
-
 		try {
-			return await this.downloadWithYtdlp(
-				url,
-				mode,
-				height,
-				limit,
-				directory,
-				startedAt,
-			);
+			return await this.downloadWithYtdlp(url, mode, height, limit, directory);
 		} catch (error) {
-			const canFallBack =
-				tiktok &&
-				!photosTried &&
-				error instanceof UserError &&
-				Download.photoFallbackKeys.has(error.key);
-			if (!canFallBack) throw error;
-
+			if (
+				!tiktok ||
+				photoLink ||
+				!(error instanceof UserError) ||
+				!Download.PHOTO_FALLBACK_KEYS.has(error.key)
+			) {
+				throw error;
+			}
 			await this.clearDirectory(directory);
-			const photos = await this.tryDownloadPhotos(
-				url,
-				limit,
-				directory,
-				startedAt,
-			);
-			if (photos) return photos;
-
-			throw error; // Not a photo post either: report the original yt-dlp error.
+			try {
+				return await this.downloadPhotos(url, limit, directory);
+			} catch (photoFailure) {
+				if (
+					photoFailure instanceof UserError &&
+					photoFailure.key === "commands.download.tooLarge"
+				) {
+					throw photoFailure;
+				}
+				console.error("[download] photos:", photoFailure);
+				throw error;
+			}
 		}
 	}
-
 	private photoError(error: unknown): UserError {
-		if ((error as NodeJS.ErrnoException | undefined)?.code === "ENOENT") {
+		if ((error as NodeJS.ErrnoException).code === "ENOENT") {
 			console.error(
-				`[download] gallery-dl executable not found ("${Download.config.galleryDl}"). ` +
-					"Install it (pip install gallery-dl) or set GALLERYDL_PATH.",
+				`[download] gallery-dl executable not found ("${Download.GALLERY_DL}"). Install it (pip install gallery-dl) or set GALLERYDL_PATH.`,
 			);
 			return new UserError(
-				"commands.download.photoToolMissing",
 				"Photo posts are not available: gallery-dl is not installed on the bot host.",
 			);
 		}
 		return new UserError(
-			"commands.download.photosFailed",
 			"The photos could not be downloaded. The post may be private or removed, or TikTok may be blocking the request.",
 		);
 	}
-
 	private async clearDirectory(directory: string): Promise<void> {
 		for (const name of await readdir(directory)) {
 			await rm(join(directory, name), { recursive: true, force: true });
 		}
 	}
-
-	// ───────────────────────────── yt-dlp ───────────────────────────────────
-
 	private buildFormat(
-		mode: mode,
+		mode: Mode,
 		height: number,
 		limit: number,
-		allowTranscoding: boolean,
+		transcode: boolean,
 	): string {
-		const size = (bytes: number) =>
-			`[filesize<=?${bytes}][filesize_approx<=?${bytes}]`;
-
+		const size = (share: number) => {
+			const bytes = Math.floor(limit * share);
+			return `[filesize<=?${bytes}][filesize_approx<=?${bytes}]`;
+		};
 		if (mode === "audio") {
-			// Prefer an already compatible audio-only file to avoid unnecessary post-processing.
-			return [
-				`bestaudio[ext=m4a]${size(limit)}`,
-				`bestaudio[ext=mp3]${size(limit)}`,
-				`bestaudio${size(limit)}`,
-			].join("/");
+			return ["[ext=m4a]", "[ext=mp3]", ""]
+				.map((ext) => `bestaudio${ext}${size(1)}`)
+				.join("/");
 		}
-
-		const reliable = "[format_id!=download]";
+		const best = "best[format_id!=download]";
+		const video = "bestvideo[format_id!=download]";
 		const h264 = "[vcodec~='^(avc|h264)']";
 		const aac = "[acodec~='^(mp4a|aac)']";
-		const anyVideo = "[vcodec!=none]";
-		const videoBudget = size(Math.floor(limit * 0.8));
-		const audioBudget = size(Math.floor(limit * 0.15));
-		const full = size(limit);
-		const dimensions = [`[height<=?${height}]`, `[width<=?${height}]`];
-		const formats: string[] = [];
-
-		// Fast path: choose MP4/H.264/AAC formats that can be muxed without re-encoding.
-		for (const dim of dimensions) {
-			formats.push(`best${reliable}[ext=mp4]${dim}${h264}${aac}${full}`);
-		}
-		for (const dim of dimensions) {
+		const any = "[vcodec!=none]";
+		const perDimension = (build: (dim: string) => string) =>
+			["height", "width"].map((side) => build(`[${side}<=?${height}]`));
+		const formats = [
+			...perDimension((d) => `${best}[ext=mp4]${d}${h264}${aac}${size(1)}`),
+			...perDimension(
+				(d) =>
+					`${video}[ext=mp4]${d}${h264}${size(0.8)}+bestaudio[ext=m4a]${aac}${size(0.15)}`,
+			),
+		];
+		if (transcode) {
 			formats.push(
-				`bestvideo${reliable}[ext=mp4]${dim}${h264}${videoBudget}` +
-					`+bestaudio[ext=m4a]${aac}${audioBudget}`,
+				...perDimension((d) => `${best}[ext=mp4]${d}${any}${size(1)}`),
+				...perDimension(
+					(d) => `${video}${d}${any}${size(0.8)}+bestaudio${size(0.15)}`,
+				),
+				...perDimension((d) => `${best}${d}${any}${size(1)}`),
 			);
 		}
-
-		// Only the fallback path permits less compatible codecs and may require FFmpeg transcoding.
-		if (allowTranscoding) {
-			for (const dim of dimensions) {
-				formats.push(`best${reliable}[ext=mp4]${dim}${anyVideo}${full}`);
-			}
-			for (const dim of dimensions) {
-				formats.push(
-					`bestvideo${reliable}${dim}${anyVideo}${videoBudget}` +
-						`+bestaudio${audioBudget}`,
-				);
-			}
-			for (const dim of dimensions) {
-				formats.push(`best${reliable}${dim}${anyVideo}${full}`);
-			}
-		}
-
 		return formats.join("/");
 	}
-
 	private buildArgs(
 		url: string,
-		mode: mode,
+		mode: Mode,
 		height: number,
 		limit: number,
-		allowTranscoding = false,
+		transcode: boolean,
 	): string[] {
-		const { config } = Download;
+		// prettier-ignore
 		const args = [
 			"--ignore-config",
 			"--no-plugin-dirs",
@@ -485,200 +347,116 @@ export default class Download extends BaseCommand {
 			"1",
 			"--abort-on-unavailable-fragments",
 			"--concurrent-fragments",
-			String(config.concurrentFragments),
+			"8",
 			"--match-filters",
-			`!is_live & !is_upcoming & duration <=? ${config.maxSeconds}`,
+			`!is_live & !is_upcoming & duration <=? ${Download.MAX_SECONDS}`,
 			"--max-filesize",
 			String(limit),
 			"--no-js-runtimes",
 			"--js-runtimes",
 			`node:${process.execPath}`,
 			"--format",
-			this.buildFormat(mode, height, limit, allowTranscoding),
+			this.buildFormat(mode, height, limit, transcode),
 			"--output",
 			"media.%(ext)s",
 			"--print",
 			"after_move:%(.{title,filepath})j",
 		];
-
-		if (config.ffmpeg) args.push("--ffmpeg-location", config.ffmpeg);
-
-		if (mode === "audio") {
-			// Keep the downloaded audio codec when possible. Convert only on the fallback path.
-			if (allowTranscoding)
-				args.push("--extract-audio", "--audio-format", "best");
-		} else {
-			args.push("--merge-output-format", "mp4");
-			if (allowTranscoding) args.push("--recode-video", "mp4");
+		if (process.env.FFMPEG_PATH) {
+			args.push("--ffmpeg-location", process.env.FFMPEG_PATH);
 		}
-
-		args.push("--", url);
-		return args;
+		if (mode === "video") {
+			args.push("--merge-output-format", "mp4");
+			if (transcode) args.push("--recode-video", "mp4");
+		} else if (transcode) {
+			args.push("--extract-audio", "--audio-format", "best");
+		}
+		return [...args, "--", url];
 	}
-
 	private async downloadWithYtdlp(
 		url: string,
-		mode: mode,
+		mode: Mode,
 		height: number,
 		limit: number,
 		directory: string,
-		startedAt: number,
-	): Promise<downloadedMedia> {
+	): Promise<Media> {
+		const attempt = async (transcode: boolean) => {
+			const args = this.buildArgs(url, mode, height, limit, transcode);
+			try {
+				return (await this.run(Download.YTDLP, args, directory, limit)).stdout;
+			} catch (error) {
+				throw error instanceof ExitError
+					? this.ytdlpError(error.stderr)
+					: error;
+			}
+		};
 		let output: string;
-
 		try {
-			output = await this.runProcess(
-				Download.config.executable,
-				this.buildArgs(url, mode, height, limit, false),
-				directory,
-				limit,
-				(stderr) => this.mapYtdlpError(stderr),
-			);
-			console.log("OUTPUT", output);
+			output = await attempt(false);
 		} catch (error) {
-			// Retry with FFmpeg conversion only when no fast-path format is available.
 			if (
 				!(error instanceof UserError) ||
 				error.key !== "commands.download.noFormat"
 			) {
 				throw error;
 			}
-
 			await this.clearDirectory(directory);
-			output = await this.runProcess(
-				Download.config.executable,
-				this.buildArgs(url, mode, height, limit, true),
-				directory,
-				limit,
-				(stderr) => this.mapYtdlpError(stderr),
+			output = await attempt(true);
+		}
+		const lines = output.trim().split(/\r?\n/).filter(Boolean);
+		if (lines.length !== 1) {
+			throw new UserError(
+				"A single media item was not downloaded. Use a link to a recording up to 10 minutes long, not a live stream.",
 			);
 		}
-
-		const result = this.parseMetadata(output);
+		const result = JSON.parse(lines[0]!);
+		if (typeof result?.filepath !== "string") {
+			throw new Error("yt-dlp returned invalid metadata");
+		}
 		const path = await this.validateOutput(result.filepath, directory);
 		const file = await lstat(path);
-
 		if (!file.isFile() || file.size === 0) {
 			throw new Error("Empty or invalid output");
 		}
 		if (file.size > limit) {
 			throw new UserError(
-				"commands.download.tooLarge",
 				`The file exceeds the ${(limit / Download.MiB).toFixed(1)} MiB limit. Choose 360p, audio, or a shorter media item.`,
 			);
 		}
 		if (mode === "video" && extname(path).toLowerCase() !== ".mp4") {
 			throw new UserError(
-				"commands.download.incompatible",
 				"This media item does not provide a compatible MP4 file.",
 			);
 		}
-
 		return {
 			kind: mode,
-			files: [{ path, bytes: file.size }],
-			title: result.title,
-			bytes: file.size,
-			omitted: 0,
-			timings: {
-				// yt-dlp CLI timing includes extraction, transfer and post-processing as one measured phase.
-				downloadAndProcessingSeconds: (performance.now() - startedAt) / 1000,
-			},
-		};
-	}
-
-	private parseMetadata(output: string): { title: string; filepath: string } {
-		const lines = output.trim().split(/\r?\n/).filter(Boolean);
-		if (lines.length !== 1) {
-			throw new UserError(
-				"commands.download.notSingle",
-				"A single media item was not downloaded. Use a link to a recording up to 10 minutes long, not a live stream.",
-			);
-		}
-
-		const result: unknown = JSON.parse(lines[0]!);
-		if (
-			!result ||
-			typeof result !== "object" ||
-			!("filepath" in result) ||
-			typeof result.filepath !== "string"
-		) {
-			throw new Error("yt-dlp returned invalid metadata");
-		}
-
-		return {
-			filepath: result.filepath,
+			paths: [path],
 			title:
-				"title" in result && typeof result.title === "string"
-					? result.title
-					: "Downloaded media",
+				typeof result.title === "string" ? result.title : "Downloaded media",
+			bytes: file.size,
 		};
 	}
-
-	private async validateOutput(
-		filepath: string,
-		directory: string,
-	): Promise<string> {
-		const path = await realpath(resolve(directory, filepath));
-		if (dirname(path) !== (await realpath(directory))) {
-			throw new Error("Output escaped its temporary directory");
-		}
-		return path;
-	}
-
-	private mapYtdlpError(stderr: string): Error {
+	private ytdlpError(stderr: string): UserError {
 		console.error("[download] yt-dlp:", stderr);
-
 		if (/Requested format is not available/i.test(stderr)) {
 			return new UserError(
-				"commands.download.noFormat",
 				"No compatible format is available within the size limit. Try audio or a shorter recording.",
 			);
 		}
 		if (/larger than max-filesize|File is larger/i.test(stderr)) {
 			return new UserError(
-				"commands.download.fileTooLarge",
 				"The file is too large. Try 360p or audio.",
 			);
 		}
 		return new UserError(
-			"commands.download.unavailable",
 			"The service did not provide the media. The link may require a login, or the service may be temporarily blocking downloads.",
 		);
 	}
-
-	// ───────────────────────────── gallery-dl (photo posts) ─────────────────
-
-	/** Returns the photos, or `undefined` when the link is not a (downloadable) photo post. */
-	private async tryDownloadPhotos(
-		url: string,
-		limit: number,
-		directory: string,
-		startedAt: number,
-	): Promise<downloadedMedia | undefined> {
-		try {
-			return await this.downloadPhotos(url, limit, directory, startedAt);
-		} catch (error) {
-			// Too large is a real answer for the user; anything else means "not a photo post".
-			if (
-				error instanceof UserError &&
-				error.key === "commands.download.tooLarge"
-			) {
-				throw error;
-			}
-			console.error("[download] photos:", error);
-			return undefined;
-		}
-	}
-
 	private async downloadPhotos(
 		url: string,
 		limit: number,
 		directory: string,
-		startedAt: number,
-	): Promise<downloadedMedia> {
-		const { config } = Download;
-
+	): Promise<Media> {
 		const args = [
 			"--config-ignore",
 			"--no-input",
@@ -688,222 +466,142 @@ export default class Download extends BaseCommand {
 			directory,
 			"--filename",
 			"{num:>02}.{extension}",
-			// The TikTok extractor also yields the post's music (and videos); photos only.
 			"--filter",
 			"type == 'image'",
-			// Slightly above the gallery cap so we know whether anything was omitted.
 			"--range",
-			`1-${config.maxImages * 2}`,
+			`1-${Download.MAX_IMAGES * 2}`,
 			"--filesize-max",
 			String(limit),
 		];
-		if (config.galleryDlCookies)
-			args.push("--cookies", config.galleryDlCookies);
+		if (process.env.GALLERYDL_COOKIES) {
+			args.push("--cookies", process.env.GALLERYDL_COOKIES);
+		}
 		args.push("--", url);
-
-		await this.runProcess(
-			config.galleryDl,
+		const { stderr } = await this.run(
+			Download.GALLERY_DL,
 			args,
 			directory,
 			limit,
-			(stderr) => {
-				console.error("[download] gallery-dl:", stderr);
-				return new Error("gallery-dl failed");
-			},
-			"gallery-dl",
 		);
-
-		// gallery-dl may also fetch the post's audio/video; keep only images.
+		if (stderr.trim()) console.warn("[download] gallery-dl:", stderr.trim());
 		const names = (await readdir(directory))
 			.filter((name) =>
-				Download.imageExtensions.has(extname(name).toLowerCase()),
+				Download.IMAGE_EXTENSIONS.has(extname(name).toLowerCase()),
 			)
 			.sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
-
-		const files: mediaFile[] = [];
-		let total = 0;
+		const paths: string[] = [];
+		let bytes = 0;
 		let omitted = 0;
-
 		for (const name of names) {
 			const path = await this.validateOutput(name, directory);
-			const stats = await lstat(path);
-			if (!stats.isFile() || stats.size === 0) continue;
-
-			// Discord counts the whole upload, so the images share one size budget.
-			if (files.length >= config.maxImages || total + stats.size > limit) {
+			const file = await lstat(path);
+			if (!file.isFile() || file.size === 0) continue;
+			if (paths.length >= Download.MAX_IMAGES || bytes + file.size > limit) {
 				omitted++;
 				continue;
 			}
-			files.push({ path, bytes: stats.size });
-			total += stats.size;
+			paths.push(path);
+			bytes += file.size;
 		}
-
-		if (files.length === 0) {
-			if (omitted > 0) {
-				throw new UserError(
-					"commands.download.tooLarge",
-					`The photos exceed the ${(limit / Download.MiB).toFixed(1)} MiB limit.`,
-				);
-			}
-			throw new Error("No photos were downloaded");
+		if (paths.length === 0) {
+			if (omitted === 0) throw new Error("No photos were downloaded");
+			throw new UserError(
+				`The photos exceed the ${(limit / Download.MiB).toFixed(1)} MiB limit.`,
+			);
 		}
-
 		return {
 			kind: "photos",
-			files,
+			paths,
 			title: "TikTok photo post",
-			bytes: total,
+			bytes,
 			omitted,
-			timings: {
-				downloadAndProcessingSeconds: (performance.now() - startedAt) / 1000,
-			},
 		};
 	}
-
-	// ───────────────────────────── Process handling ─────────────────────────
-
-	private runProcess(
+	private async run(
 		executable: string,
 		args: string[],
 		directory: string,
 		limit: number,
-		mapExitError: (stderr: string) => Error,
-		/** When set, stderr is logged even on exit code 0 (gallery-dl reports failures there). */
-		logStderrAs?: string,
-	): Promise<string> {
-		const { config } = Download;
-
-		return new Promise(async (accept, reject) => {
-			console.log("[download] spawning process:", {
-				executable,
-				cwd: directory,
-				platform: process.platform,
-				executableExists:
-					executable.includes("\\") || executable.includes("/")
-						? await import("node:fs/promises").then(({ access }) =>
-								access(executable)
-									.then(() => true)
-									.catch(() => false),
-							)
-						: "PATH lookup",
-			});
-
-			const child = spawn(executable, args, {
-				cwd: directory,
-				shell: false,
-				windowsHide: true,
-				detached: process.platform !== "win32",
-				stdio: ["ignore", "pipe", "pipe"],
-			});
-
-			let stdout = "";
-			let stderr = "";
-			let failure: Error | undefined;
-			let stopping: Promise<void> | undefined;
-			let closed = false;
-
-			const stop = (error: Error) => {
-				if (closed || failure) return;
-				failure = error;
-				if (child.pid) {
-					stopping = this.killTree(child.pid).catch((killError) => {
-						console.error("[download] kill process tree:", killError);
-						child.kill("SIGKILL");
-					});
-				}
-			};
-
-			const timeout = setTimeout(
-				() =>
-					stop(
-						new UserError(
-							"commands.download.timeout",
-							"The download took too long. Try a shorter media item.",
-						),
-					),
-				config.timeoutMs,
-			);
-			const quota = this.watchQuota(directory, limit, stop, () => closed);
-
-			child.stdout.setEncoding("utf8");
-			child.stderr.setEncoding("utf8");
-
-			child.stdout.on("data", (chunk: string) => {
-				if (stdout.length + chunk.length > config.maxStdoutBytes) {
-					stop(new Error("Unexpectedly large process stdout"));
-				} else {
-					stdout += chunk;
-				}
-			});
-			child.stderr.on("data", (chunk: string) => {
-				stderr = (stderr + chunk).slice(-config.maxStderrBytes);
-			});
-			child.once("error", (error) => {
-				failure ??= error;
-			});
-			child.once("close", (code) => {
-				closed = true;
-				clearTimeout(timeout);
-				clearInterval(quota);
-				if (logStderrAs && code === 0 && stderr.trim()) {
-					console.warn(`[download] ${logStderrAs}:`, stderr.trim());
-				}
-
-				void (async () => {
-					await stopping;
-					if (failure) throw failure;
-					if (code !== 0) throw mapExitError(stderr);
-					return stdout;
-				})().then(accept, reject);
-			});
+	): Promise<{ stdout: string; stderr: string }> {
+		const child = spawn(executable, args, {
+			cwd: directory,
+			windowsHide: true,
+			detached: process.platform !== "win32",
+			stdio: ["ignore", "pipe", "pipe"],
 		});
-	}
-
-	/** Soft disk-space limit: source files, fragments, and the merged output. */
-	private watchQuota(
-		directory: string,
-		limit: number,
-		stop: (error: Error) => void,
-		isClosed: () => boolean,
-	): NodeJS.Timeout {
-		let checking = false;
-		// Photo posts download several files, so the budget scales with the gallery size.
-		const maxTotal =
-			limit * Math.max(3, Download.config.maxImages * 2) + 8 * Download.MiB;
-
-		return setInterval(() => {
-			if (checking || isClosed()) return;
-			checking = true;
-
-			void (async () => {
+		let stdout = "";
+		let stderr = "";
+		let failure: Error | undefined;
+		let stopping: Promise<unknown> | undefined;
+		let closed = false;
+		const stop = (error: Error) => {
+			if (closed || failure || !child.pid) return;
+			failure = error;
+			stopping = this.killTree(child.pid).catch((killError) => {
+				console.error("[download] kill process tree:", killError);
+				child.kill("SIGKILL");
+			});
+		};
+		child.stdout.setEncoding("utf8").on("data", (chunk: string) => {
+			stdout += chunk;
+			if (stdout.length > 65_536) stop(new Error("Too much process output"));
+		});
+		child.stderr.setEncoding("utf8").on("data", (chunk: string) => {
+			stderr = (stderr + chunk).slice(-16_384);
+		});
+		const timeout = setTimeout(
+			() =>
+				stop(
+					new UserError(
+						"The download took too long. Try a shorter media item.",
+					),
+				),
+			Download.TIMEOUT_MS,
+		);
+		const maxDiskBytes = limit * Download.MAX_IMAGES * 2 + 8 * Download.MiB;
+		const quota = setInterval(async () => {
+			try {
 				let total = 0;
 				for (const name of await readdir(directory)) {
-					try {
-						total += (await lstat(join(directory, name))).size;
-					} catch (error) {
-						if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
+					total += await lstat(join(directory, name)).then(
+						(file) => file.size,
+						(error) => {
+							if (error.code === "ENOENT") return 0;
 							throw error;
-						}
-					}
+						},
+					);
 				}
-				if (total > maxTotal) {
+				if (total > maxDiskBytes) {
 					stop(
 						new UserError(
-							"commands.download.quota",
 							"The media item is too large. Choose a lower quality or audio.",
 						),
 					);
 				}
-			})()
-				.catch((error) =>
-					stop(error instanceof Error ? error : new Error(String(error))),
-				)
-				.finally(() => {
-					checking = false;
-				});
+			} catch (error) {
+				stop(error as Error);
+			}
 		}, 1000);
+		try {
+			const [code] = await once(child, "close");
+			closed = true;
+			await stopping;
+			if (failure) throw failure;
+			if (code !== 0) throw new ExitError(stderr);
+			return { stdout, stderr };
+		} finally {
+			closed = true;
+			clearTimeout(timeout);
+			clearInterval(quota);
+		}
 	}
-
+	private async validateOutput(filepath: string, directory: string) {
+		const path = await realpath(resolve(directory, filepath));
+		if (dirname(path) !== (await realpath(directory))) {
+			throw new Error("Output escaped its temporary directory");
+		}
+		return path;
+	}
 	private async killTree(pid: number): Promise<void> {
 		if (process.platform !== "win32") {
 			try {
@@ -913,80 +611,48 @@ export default class Download extends BaseCommand {
 			}
 			return;
 		}
-
-		await new Promise<void>((accept, reject) => {
-			const killer = spawn("taskkill.exe", ["/PID", String(pid), "/T", "/F"], {
-				windowsHide: true,
-				shell: false,
-				stdio: "ignore",
-			});
-			killer.once("error", reject);
-			killer.once("close", (code) => {
-				// 128 = the process had already exited.
-				if (code === 0 || code === 128) accept();
-				else reject(new Error(`taskkill exit code: ${code}`));
-			});
+		const killer = spawn("taskkill.exe", ["/PID", String(pid), "/T", "/F"], {
+			windowsHide: true,
+			stdio: "ignore",
 		});
+		const [code] = await once(killer, "close");
+		if (code !== 0 && code !== 128)
+			throw new Error(`taskkill exit code: ${code}`);
 	}
-
-	// ───────────────────────────── Presentation ─────────────────────────────
-
 	private buildReply(
-		media: downloadedMedia,
+		media: Media,
 		url: string,
+		seconds: number,
 	): InteractionEditReplyOptions {
-		const attachments = media.files.map(
-			(file) => new AttachmentBuilder(file.path, { name: basename(file.path) }),
-		);
-
-		if (media.kind !== "photos") {
-			return {
-				content: this.formatResult(media, url),
-				files: attachments,
-				allowedMentions: { parse: [] },
-			};
-		}
-
-		// Components V2: text + image gallery; `content` cannot be combined with this flag.
-		const gallery = new MediaGalleryBuilder().addItems(
-			media.files.map((file) =>
-				new MediaGalleryItemBuilder().setURL(
-					`attachment://${basename(file.path)}`,
-				),
-			),
-		);
-
-		return {
-			components: [
-				new TextDisplayBuilder().setContent(this.formatResult(media, url)),
-				gallery,
-			],
-			files: attachments,
-			flags: MessageFlags.IsComponentsV2,
-			allowedMentions: { parse: [] },
-		};
-	}
-
-	private formatResult(media: downloadedMedia, url: string): string {
 		const title = escapeMarkdown(
-			media.title.replace(/[\r\n\u0000-\u001f]/g, " ").slice(0, 180),
+			media.title.replace(/[\u0000-\u001f]/g, " ").slice(0, 180),
 		);
-		const size = (media.bytes / Download.MiB).toFixed(1);
-		const kind =
-			media.kind === "video"
-				? "Video"
-				: media.kind === "audio"
-					? "Audio"
-					: `${media.files.length} ${media.files.length === 1 ? "photo" : "photos"}`;
-
+		const count = media.paths.length;
+		const kind = {
+			video: "Video",
+			audio: "Audio",
+			photos: `${count} ${count === 1 ? "photo" : "photos"}`,
+		}[media.kind];
 		const lines = [
 			`**${title}**`,
-			`${size} MiB · ${kind} · ${media.timings.downloadAndProcessingSeconds.toFixed(1)} s`,
+			`${(media.bytes / Download.MiB).toFixed(1)} MiB · ${kind} · ${seconds.toFixed(1)} s`,
 		];
-		if (media.omitted > 0) {
+		if (media.omitted) {
 			lines.push(`${media.omitted} more not included (count or size limit).`);
 		}
 		lines.push(`Source: <${url}>`);
-		return lines.join("\n");
+		const text = lines.join("\n");
+		const options = { files: media.paths, allowedMentions: { parse: [] } };
+		if (media.kind !== "photos") return { ...options, content: text };
+		const gallery = new MediaGalleryBuilder().addItems(
+			media.paths.map((path) => ({
+				media: { url: `attachment://${basename(path)}` },
+			})),
+		);
+		return {
+			...options,
+			components: [new TextDisplayBuilder().setContent(text), gallery],
+			flags: MessageFlags.IsComponentsV2,
+		};
 	}
 }

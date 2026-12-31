@@ -10,7 +10,10 @@ export default class InteractionCreateEvent extends BaseEvent<
 		super(Events.InteractionCreate);
 	}
 
-	async execute(client: BotClient, interaction: Interaction<'cached'>): Promise<void> {
+	async execute(
+		client: BotClient,
+		interaction: Interaction<"cached">,
+	): Promise<void> {
 		if (
 			!interaction.isChatInputCommand() &&
 			!interaction.isMessageComponent() &&

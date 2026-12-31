@@ -15,10 +15,11 @@ export default class Blackjack extends BaseCommand {
 				.setName("blackjack")
 				.setDescription("Play a game of blackjack.")
 				.setContexts(InteractionContextType.Guild)
-				.addNumberOption((option) =>
+				.addIntegerOption((option) =>
 					option
 						.setName("bet")
 						.setDescription("The amount of money to bet.")
+						.setMinValue(1)
 						.setRequired(true),
 				),
 		});
@@ -26,12 +27,13 @@ export default class Blackjack extends BaseCommand {
 
 	async execute(
 		interaction: ChatInputCommandInteraction<"cached">,
-		t: TFunction,
 		client: BotClient,
 	): Promise<void> {
-		const bet = interaction.options.getNumber("bet", true);
+		const bet = interaction.options.getInteger("bet", true);
 
 		try {
+			await interaction.deferReply();
+
 			const game = await client.blackjack.startGame(
 				interaction.user.id,
 				interaction.guild.id,
@@ -39,15 +41,12 @@ export default class Blackjack extends BaseCommand {
 			);
 			const render = await client.blackjack.renderBlackjackMessage(
 				game,
-				t,
+				client.i18n.getT(interaction.locale),
 				interaction.locale,
 			);
-			await interaction.reply(render);
-			const message = await interaction.fetchReply();
+			const message = await interaction.editReply(render);
 
-			if (game.phase === "playing") {
-				client.blackjack.bindMessage(game, message.id, message.channelId);
-			}
+			client.blackjack.bindMessage(game, message.id, message.channelId);
 		} catch (error) {
 			await client.errors.handle(error, interaction);
 		}

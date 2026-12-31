@@ -10,6 +10,16 @@
 			"title": "Błąd systemowy"
 		}
 	},
+	"info": {
+		"cache_stats_title": "### 📊 :: **Statystyki**",
+		"cache_stats": "🏛️ | Serwery: **{{guilds}}**\n👥 | Użytkownicy: **{{users}}**\n📢 | Kanały: **{{channels}}**\n😊 | Emotikony: **{{emojis}}**",
+		"system_stats_title": "### ⚙️ :: **Zasoby Systemowe**",
+		"system_stats": "- Pamięć Procesu:\n  Heap: `{{heapUsed}}`/`{{heapTotal}}` MB\n  {{heapBar}}\n  RSS: `{{rss}}` MB | Zewnętrzna: `{{external}}` MB\n\n- Pamięć Maszyny:\n  Użyta: `{{usedMem}}`/`{{totalMem}}` GB\n  {{memBar}}\n  Dostępna: `{{freeMem}}` GB\n\n- Czas Działania Bota: {{botUptime}}\n- Czas Działania Serwera: {{serverUptime}}",
+		"packages_version_title": "### 📦 :: Wersje",
+		"packages_version": "🔷 | Discord.js: | `v{{discordjs}}`\n💚 | Node.js: | `v{{nodejs}}`\n🖱️ | System: | `{{osName}} {{osVersion}}`",
+		"code_stats_title": "### Statystyki projektu",
+		"code_stats": "**Linie kodu:** {{lines}}\n**Pliki:** {{files}}"
+	},
 	"economy": {
 		"errors": {
 			"insufficientWalletBalance": "Nie masz wystarczająco pieniędzy w portfelu, aby postawić taki zakład.",

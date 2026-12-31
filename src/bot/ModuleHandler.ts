@@ -4,12 +4,13 @@ import {
 	MessageFlags,
 	type ChatInputCommandInteraction,
 	type MessageComponentInteraction,
-	type ModalSubmitInteraction, Interaction,
+	type ModalSubmitInteraction,
+	Interaction,
 } from "discord.js";
 import type { I18n } from "../i18n.js";
 import type { BotClient } from "#bot";
 import { BaseCommand, BaseComponent, type CooldownManager } from "#core";
-import {UserError} from "../errors/index.js";
+import { UserError } from "../errors/index.js";
 
 export type ModuleInteraction =
 	| ChatInputCommandInteraction<"cached">
@@ -73,7 +74,7 @@ export class ModuleHandler {
 		}
 	}
 	async execute(
-		interaction: Interaction<'cached'>,
+		interaction: Interaction<"cached">,
 		client: BotClient,
 	): Promise<void> {
 		if (interaction.isChatInputCommand()) {
@@ -81,10 +82,7 @@ export class ModuleHandler {
 			return;
 		}
 
-		if (
-			interaction.isMessageComponent() ||
-			interaction.isModalSubmit()
-		) {
+		if (interaction.isMessageComponent() || interaction.isModalSubmit()) {
 			await this.executeComponent(interaction, client);
 		}
 	}
@@ -100,13 +98,11 @@ export class ModuleHandler {
 		const command = this.commands.get(interaction.commandName);
 		if (!command) throw new UserError("errors.commandNotFound");
 
-		const t = this.i18n.getT(interaction.locale);
-
 		await this.executeWithCooldown(
 			interaction,
 			command.data.name,
 			command.cooldownMs,
-			() => command.execute(interaction, t, client),
+			() => command.execute(interaction, client),
 		);
 	}
 	private async executeComponent(
@@ -118,13 +114,11 @@ export class ModuleHandler {
 		const component = this.components.get(interaction.customId);
 		if (!component) throw new UserError("errors.componentNotFound");
 
-		const t = this.i18n.getT(interaction.locale);
-
 		await this.executeWithCooldown(
 			interaction,
 			component.customId,
 			component.cooldownMs,
-			() => component.execute(interaction, t, client),
+			() => component.execute(interaction, client),
 		);
 	}
 
@@ -138,7 +132,12 @@ export class ModuleHandler {
 		const guildId = interaction.guildId;
 
 		if (cooldownMs > 0) {
-			const until = await this.cooldowns.claim(userId, guildId, key, cooldownMs);
+			const until = await this.cooldowns.claim(
+				userId,
+				guildId,
+				key,
+				cooldownMs,
+			);
 			if (until) {
 				const ts = Math.floor(until.getTime() / 1000);
 				throw new UserError("errors.onCooldown", {

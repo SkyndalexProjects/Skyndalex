@@ -4,6 +4,7 @@ import {
 } from "discord.js";
 import type { TFunction } from "i18next";
 import { BaseCommand } from "#core";
+import { BotClient } from "#bot";
 
 export default class Ping extends BaseCommand {
 	constructor() {
@@ -16,10 +17,12 @@ export default class Ping extends BaseCommand {
 
 	async execute(
 		interaction: ChatInputCommandInteraction,
-		t: TFunction,
+		client: BotClient,
 	): Promise<void> {
 		await interaction.reply({
-			content: t("ping.reply", { ms: interaction.client.ws.ping }),
+			content: client.i18n.getT(interaction.locale)("ping.reply", {
+				ms: interaction.client.ws.ping,
+			}),
 		});
 	}
 }
